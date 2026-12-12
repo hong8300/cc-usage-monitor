@@ -26,6 +26,8 @@ interface ModelEntry extends Partial<Rate> {
   displayName?: string;
   fast?: { input: number; output: number };
   periods?: Array<Partial<Rate> & { until?: string; note?: string }>;
+  /** プロンプト長が `overPromptTokens` を超えたリクエストに全項目で適用する単価 (Haiku 5.5)。 */
+  longContext?: Partial<Rate> & { overPromptTokens: number; note?: string };
 }
 
 interface PricingTable {
@@ -131,6 +133,11 @@ export interface RateContext {
   at: Date;
   /** `message.usage.speed === "fast"` */
   fast: boolean;
+  /**
+   * そのリクエストのプロンプト長 (input + 全 cache write + cache read)。
+   * プロンプト長で単価が変わるモデル (Haiku 5.5) の判定に使う。省略時は段階なしとみなす。
+   */
+  promptTokens?: number;
 }
 
 /**
@@ -147,7 +154,11 @@ export function rateFor(rawModelId: string, context: RateContext): Rate | null {
   const entry = table.models[key];
   if (!entry) return null;
 
-  const picked = pickPeriod(entry, context.at);
+  const longContext = entry.longContext;
+  const picked =
+    longContext && (context.promptTokens ?? 0) > longContext.overPromptTokens
+      ? longContext
+      : pickPeriod(entry, context.at);
   if (!isCompleteRate(picked)) return null;
 
   // periods の要素には `until` や `note` も入っているので、そのまま返さず
@@ -164,13 +175,15 @@ export function rateFor(rawModelId: string, context: RateContext): Rate | null {
 
   // fast mode は入出力の単価が置き換わり、キャッシュ倍率はその上に乗る。
   // (pricing docs: "Prompt caching multipliers apply on top of fast mode pricing")
-  const m = table.cacheMultipliers;
+  // cache hit の倍率はモデルで違う (Opus 5.5 は 0.05x、Fable 5.2 は 0.025x) ので、
+  // 共通の cacheMultipliers ではなく、そのモデル自身の標準単価の比を使う。
+  const ratio = (cacheRate: number) => (cacheRate / base.input) * entry.fast!.input;
   return {
     input: entry.fast.input,
     output: entry.fast.output,
-    cacheWrite5m: entry.fast.input * m.write5m,
-    cacheWrite1h: entry.fast.input * m.write1h,
-    cacheRead: entry.fast.input * m.read,
+    cacheWrite5m: ratio(base.cacheWrite5m),
+    cacheWrite1h: ratio(base.cacheWrite1h),
+    cacheRead: ratio(base.cacheRead),
   };
 }
 

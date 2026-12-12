@@ -18,7 +18,7 @@ export interface UsageRecord {
   batch: boolean;
   /** inference_geo: "us" は 1.1x。"global"/"not_available" は等倍。 */
   inferenceGeoUs: boolean;
-  /** fast mode は単価が別 (Opus 5 / 4.8 で $10/$50)。 */
+  /** fast mode は単価が別 (Opus 5.5 で $8/$40、Fable 5.2 で $16/$80 など)。 */
   fast: boolean;
 }
 

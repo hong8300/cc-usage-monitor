@@ -215,31 +215,86 @@ test("findings §2-3(2)/§3-4: モデル ID の正規化と価格表照合", () 
   assert.equal(pricing.resolveModelKey("claude-does-not-exist"), null);
 });
 
-test("Sonnet 5 は日付で単価が変わる（2026-09-01 に導入価格が終了）", () => {
-  const intro = pricing.rateFor("claude-sonnet-5", {
-    at: new Date("2026-08-31T00:00:00Z"),
-    fast: false,
-  });
-  assert.deepEqual(intro, {
-    input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.2,
-  });
+test("Sonnet 5 は導入価格がそのまま標準価格（2026-09-01 の値上げは中止）", () => {
+  const expected = { input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.2 };
+  for (const at of ["2026-08-31T00:00:00Z", "2026-09-01T00:00:00Z", "2026-12-12T00:00:00Z"]) {
+    assert.deepEqual(pricing.rateFor("claude-sonnet-5", { at: new Date(at), fast: false }), expected);
+  }
+});
 
-  const standard = pricing.rateFor("claude-sonnet-5", {
-    at: new Date("2026-09-01T00:00:00Z"),
-    fast: false,
+test("Claude 5.5 世代・Fable/Mythos 5.1/5.2 が価格表にある", () => {
+  assert.equal(pricing.resolveModelKey("claude-opus-5-5"), "claude-opus-5-5");
+  assert.equal(pricing.resolveModelKey("claude-opus-5-5[1m]"), "claude-opus-5-5");
+  assert.equal(pricing.resolveModelKey("claude-haiku-5-5"), "claude-haiku-5-5");
+  assert.equal(pricing.resolveModelKey("claude-sonnet-5-5"), "claude-sonnet-5-5");
+  assert.equal(pricing.resolveModelKey("claude-fable-5-2"), "claude-fable-5-2");
+  assert.equal(pricing.resolveModelKey("claude-fable-5-1"), "claude-fable-5-1");
+  assert.equal(pricing.resolveModelKey("claude-mythos-5-2"), "claude-mythos-5-2");
+
+  const at = new Date("2026-12-12T00:00:00Z");
+  assert.deepEqual(pricing.rateFor("claude-opus-5-5", { at, fast: false }), {
+    input: 4, output: 20, cacheWrite5m: 5, cacheWrite1h: 8, cacheRead: 0.2,
   });
-  assert.deepEqual(standard, {
-    input: 3, output: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3,
+  assert.deepEqual(pricing.rateFor("claude-sonnet-5-5", { at, fast: false }), {
+    input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1,
+  });
+  assert.deepEqual(pricing.rateFor("claude-fable-5-2", { at, fast: false }), {
+    input: 8, output: 40, cacheWrite5m: 10, cacheWrite1h: 16, cacheRead: 0.2,
+  });
+  assert.deepEqual(pricing.rateFor("claude-fable-5-1", { at, fast: false }), {
+    input: 10, output: 50, cacheWrite5m: 12.5, cacheWrite1h: 20, cacheRead: 0.25,
   });
 });
 
+test("Haiku 5.5 はプロンプトが 100,000 トークンを超えると全項目が高い単価", () => {
+  const at = new Date("2026-12-12T00:00:00Z");
+  const low = { input: 0.1, output: 0.5, cacheWrite5m: 0.125, cacheWrite1h: 0.2, cacheRead: 0.01 };
+  const high = { input: 0.5, output: 2.5, cacheWrite5m: 0.625, cacheWrite1h: 1, cacheRead: 0.05 };
+  assert.deepEqual(pricing.rateFor("claude-haiku-5-5", { at, fast: false }), low);
+  assert.deepEqual(pricing.rateFor("claude-haiku-5-5", { at, fast: false, promptTokens: 100_000 }), low);
+  assert.deepEqual(pricing.rateFor("claude-haiku-5-5", { at, fast: false, promptTokens: 100_001 }), high);
+});
+
+test("Haiku 5.5 のプロンプト長はキャッシュの読み書きも含めて数える", () => {
+  writeTranscript("haiku-tier.jsonl", [
+    // input 1,000 + cache read 99,001 = 100,001 → 高い単価。output 1M → $2.50
+    assistantLine({
+      id: "h1", requestId: "rh1", model: "claude-haiku-5-5",
+      timestamp: "2026-07-28T06:00:00.000Z", input: 1_000, read: 99_001, output: 1_000_000,
+    }),
+  ]);
+  const report = freshAggregator().report(new Date("2026-07-28T12:00:00+09:00"));
+  const day = report.daily.find((d) => d.date === "2026-07-28");
+  const expected = (1_000 * 0.5 + 99_001 * 0.05 + 1_000_000 * 2.5) / 1_000_000;
+  assert.ok(day && Math.abs((day.costUsd ?? 0) - expected) < 1e-9, `cost=${day?.costUsd} expected=${expected}`);
+});
+
 test("fast mode は単価が別で、キャッシュ倍率はその上に乗る", () => {
+  const close = (actual: number | undefined, expected: number) =>
+    assert.ok(actual !== undefined && Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+
   const fast = pricing.rateFor("claude-opus-5", { at: new Date(), fast: true });
   assert.equal(fast?.input, 10);
   assert.equal(fast?.output, 50);
-  assert.equal(fast?.cacheWrite5m, 12.5); // 10 * 1.25
-  assert.equal(fast?.cacheWrite1h, 20); //  10 * 2.0
-  assert.equal(fast?.cacheRead, 1); //     10 * 0.1
+  close(fast?.cacheWrite5m, 12.5); // 10 * 1.25
+  close(fast?.cacheWrite1h, 20); //  10 * 2.0
+  close(fast?.cacheRead, 1); //     10 * 0.1
+
+  // Opus 5.5 の cache hit は 0.05x
+  const opus55 = pricing.rateFor("claude-opus-5-5", { at: new Date(), fast: true });
+  assert.equal(opus55?.input, 8);
+  assert.equal(opus55?.output, 40);
+  close(opus55?.cacheWrite5m, 10);
+  close(opus55?.cacheWrite1h, 16);
+  close(opus55?.cacheRead, 0.4);
+
+  // Fable 5.2 の cache hit は 0.025x
+  const fable52 = pricing.rateFor("claude-fable-5-2", { at: new Date(), fast: true });
+  assert.equal(fable52?.input, 16);
+  assert.equal(fable52?.output, 80);
+  close(fable52?.cacheWrite5m, 20);
+  close(fable52?.cacheWrite1h, 32);
+  close(fable52?.cacheRead, 0.4);
 
   // fast 非対応モデルは標準単価のまま
   const notFast = pricing.rateFor("claude-opus-4-7", { at: new Date(), fast: true });

@@ -173,7 +173,14 @@ export class TranscriptAggregator {
 
     addTotals(bucket.totals, record.totals);
 
-    const rate = rateFor(record.model, { at: record.timestamp, fast: record.fast });
+    const t = record.totals;
+    const promptTokens =
+      t.inputTokens +
+      t.cacheWrite5mTokens +
+      t.cacheWrite1hTokens +
+      t.cacheWriteUnsplitTokens +
+      t.cacheReadTokens;
+    const rate = rateFor(record.model, { at: record.timestamp, fast: record.fast, promptTokens });
     if (!rate) {
       // 価格不明。0 円として黙って捨てず、UI に出せるよう記録する。
       bucket.unknownPricing = true;
@@ -185,7 +192,6 @@ export class TranscriptAggregator {
       batch: record.batch,
       inferenceGeoUs: record.inferenceGeoUs,
     });
-    const t = record.totals;
     const usd =
       (t.inputTokens * rate.input +
         t.outputTokens * rate.output +
