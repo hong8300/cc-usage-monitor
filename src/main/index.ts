@@ -155,7 +155,12 @@ function applySideEffects(previous: AppSettings | null): void {
   if (miniChanged) mini.sync(settings);
 
   // Electron の API を毎回叩かず、変わったときだけ設定する。
-  if (previous === null || previous.launchAtLogin !== settings.launchAtLogin) {
+  // 開発起動 (npm run dev) では素の Electron がログイン項目に登録されてしまうので、
+  // パッケージ済みアプリのときだけ OS に反映する。既定が ON なので特に効く。
+  if (
+    app.isPackaged &&
+    (previous === null || previous.launchAtLogin !== settings.launchAtLogin)
+  ) {
     app.setLoginItemSettings({ openAtLogin: settings.launchAtLogin, openAsHidden: true });
   }
 

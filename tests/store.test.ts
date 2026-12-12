@@ -75,6 +75,38 @@ test("移行は保存で確定し、二度目の読み込みで再適用され�
   assert.equal(store.loadSettings().statusLineRefreshSeconds, null);
 });
 
+test("ログイン時の自動起動は既定で ON", () => {
+  assert.equal(DEFAULT_APP_SETTINGS.launchAtLogin, true);
+  assert.equal(store.loadSettings().launchAtLogin, true, "設定ファイルが無いとき");
+});
+
+test("v1 の設定ファイル（自動起動 OFF のまま保存）は ON へ移行する", () => {
+  // 既定が OFF だった頃に保存されたファイル。触っていない人は全員この形。
+  fs.writeFileSync(
+    settingsJson,
+    JSON.stringify({ schemaVersion: 1, launchAtLogin: false, statusLineRefreshSeconds: null }),
+  );
+  const loaded = store.loadSettings();
+  assert.equal(loaded.launchAtLogin, true, "既定変更が既存ユーザーに届いていない");
+  assert.equal(loaded.statusLineRefreshSeconds, null, "v1 で選んだ値を巻き込んでいる");
+  assert.equal(loaded.schemaVersion, SETTINGS_SCHEMA_VERSION);
+});
+
+test("v2 以降で自動起動を OFF にしたら、その選択が残る", () => {
+  fs.writeFileSync(
+    settingsJson,
+    JSON.stringify({ schemaVersion: SETTINGS_SCHEMA_VERSION, launchAtLogin: false }),
+  );
+  assert.equal(store.loadSettings().launchAtLogin, false, "選択が踏み潰されている");
+
+  // 移行で ON になった後、ユーザーが OFF に戻して保存した場合。
+  fs.writeFileSync(settingsJson, JSON.stringify({ schemaVersion: 1, launchAtLogin: false }));
+  const migrated = store.loadSettings();
+  assert.equal(migrated.launchAtLogin, true);
+  store.saveSettings({ ...migrated, launchAtLogin: false });
+  assert.equal(store.loadSettings().launchAtLogin, false, "保存後に再移行されている");
+});
+
 test("壊れた設定ファイルは既定にフォールバックする", () => {
   fs.writeFileSync(settingsJson, "{ 半端な JSON");
   assert.deepEqual(store.loadSettings(), DEFAULT_APP_SETTINGS);

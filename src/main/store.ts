@@ -31,6 +31,13 @@ export function migrateSettings(parsed: Partial<AppSettings>): Partial<AppSettin
     next.statusLineRefreshSeconds = DEFAULT_APP_SETTINGS.statusLineRefreshSeconds;
   }
 
+  // v1 → v2: launchAtLogin の既定が false で、全員 false のまま保存されていた。
+  // 起動し忘れると使用量が見えないので、既定 (ON) へ寄せる。
+  // 以降は版が上がるので、OFF を選び直せばその選択が残る。
+  if (version < 2 && next.launchAtLogin === false) {
+    next.launchAtLogin = DEFAULT_APP_SETTINGS.launchAtLogin;
+  }
+
   next.schemaVersion = SETTINGS_SCHEMA_VERSION;
   return next;
 }

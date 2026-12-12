@@ -53,12 +53,24 @@ node --version
 ```sh
 git clone https://github.com/hong8300/cc-usage-monitor.git
 cd cc-usage-monitor
-npm install
-npm run dist:mac
+npm run install:mac
 ```
 
-`release/` に `cc-usage-monitor-<版>-arm64.dmg` ができます。これを開いて、
-**「Claude 使用量モニタ」を `Applications` フォルダにドラッグ**してください。
+ビルドからテスト、`/Applications` への配置、起動までを一度に行います（Apple Silicon の Mac 専用）。
+同じアプリがすでに入っていれば終了させて入れ替え、古い版はゴミ箱へ移します。
+
+### 更新するとき
+
+```sh
+cd cc-usage-monitor
+git pull
+npm run install:mac
+```
+
+アプリ名にバージョンは入らないので、ログイン時の自動起動も常に入れ替えた最新版を開きます。
+
+> dmg が欲しいときは `npm run dist:mac` を実行すると、`release/` に
+> `cc-usage-monitor-<版>-arm64.dmg` ができます。
 
 > **初回起動時に警告が出たら**
 > このアプリは Apple の署名を付けていないため、ダブルクリックすると
@@ -128,7 +140,7 @@ npm run dist:mac
 | statusLine の再実行間隔 | 30秒 | 下記参照 |
 | ローカル集計の再スキャン間隔 | 5分 | 通常は変更不要です |
 | **起動** | | |
-| ログイン時に自動起動 | OFF | ON にすると Mac 起動時に自動で立ち上がります |
+| ログイン時に自動起動 | ON | Mac 起動時に自動で立ち上がります。不要なら OFF に |
 
 > **「statusLine の再実行間隔」について**
 > Claude Code は素のままだと、**操作したタイミングでしか** statusLine を実行しません。
@@ -145,8 +157,8 @@ npm run dist:mac
 
 ## Mac を再起動したあとは？
 
-**何もする必要はありません。** 設定の「ログイン時に自動起動」を ON にしておけば、
-ログイン時にアプリが自動で立ち上がります。
+**何もする必要はありません。** 「ログイン時に自動起動」は既定で ON なので、
+ログイン時にアプリが自動で立ち上がります（以前の版で OFF のまま使っていた人も、この版で ON に切り替わります）。
 
 仕組みとして、**データを集める部分と表示する部分は独立しています。**
 
@@ -325,10 +337,11 @@ payload の到着時刻ではなく**この確認時刻**を見る。
 npm install
 npm run dev         # 開発起動（ホットリロード）
 npm run typecheck   # 型検査
-npm test            # 回帰テスト（50件）
+npm test            # 回帰テスト
 npm run build       # 本番ビルド
 npm run icon        # build/icon.png を再生成
 npm run dist:mac    # dmg を生成
+npm run install:mac # ビルドして /Applications に入れ替え・起動
 ```
 
 アイコンはバイナリを直接置かず `scripts/generate-icon.ts` が生成する。
@@ -347,7 +360,7 @@ statusLine の実 JSON、`used_percentage` の浮動小数点誤差、
   公式ドキュメントに記載が無く、Anthropic の法務文書が OAuth 認証を
   「Claude Code および純正アプリ」に限定しているため、既定 OFF の
   明示オプトイン機能として保留。詳細は `docs/findings.md` §5
-- **自動更新** — 更新時は `npm run dist:mac` して手動で `Applications` に上書き
+- **自動更新** — 更新時は `git pull && npm run install:mac`
 
 </details>
 

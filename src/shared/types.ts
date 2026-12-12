@@ -169,8 +169,9 @@ export interface PanelSettings {
  * これが無いと、初期値のまま保存された値と、ユーザーが能動的に選んだ同じ値を区別できない。
  *
  * v1: statusLineRefreshSeconds の既定を null → 30 に変更 (2026-07-30)。
+ * v2: launchAtLogin の既定を false → true に変更 (2026-12-12)。
  */
-export const SETTINGS_SCHEMA_VERSION = 1;
+export const SETTINGS_SCHEMA_VERSION = 2;
 
 export interface AppSettings {
   /** 保存時のスキーマ版。読み込み時のマイグレーション判定にだけ使う。 */
@@ -179,7 +180,12 @@ export interface AppSettings {
   panel: PanelSettings;
   mini: MiniWindowSettings;
   notifications: NotificationSettings;
-  /** ログイン時に自動起動する */
+  /**
+   * ログイン時に自動起動する。
+   *
+   * **既定は ON。** メニューバー常駐アプリなので、起動し忘れると使用量が見えないまま
+   * 枠を使い切る。OFF にしたい人は設定から切れる (選択は保存され、移行で戻らない)。
+   */
   launchAtLogin: boolean;
   theme: "system" | "light" | "dark";
   /**
@@ -217,7 +223,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     watchFiveHour: true,
     watchSevenDay: true,
   },
-  launchAtLogin: false,
+  launchAtLogin: true,
   theme: "system",
   localRefreshSeconds: 300,
   statusLineRefreshSeconds: 30,
